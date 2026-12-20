@@ -10,6 +10,7 @@
 }
 
 :root {
+  --font-sans: "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "MiSans", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
   --bg: #eaf1f8;
   --surface: rgba(255, 255, 255, 0.94);
   --surface-solid: #ffffff;
@@ -61,8 +62,12 @@ body {
   padding: 0;
   background-color: var(--bg);
   color: var(--fg);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+.font-noto-sc {
+  --font-sans: "Noto Sans SC", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", system-ui, sans-serif;
 }
 
 .airspace-backdrop {

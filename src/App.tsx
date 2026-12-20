@@ -85,6 +85,34 @@ function useUtcClock() {
   return utc
 }
 
+const NOTO_CSS: Record<string, string> = {
+  "noto-cn": "https://fonts.loli.net/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap",
+  "noto-google": "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap",
+}
+
+function useCjkFont(choice: AirspaceConfig["cjk_font"]) {
+  useEffect(() => {
+    const href = NOTO_CSS[choice]
+    const id = "airspace-cjk-font"
+    const existing = document.getElementById(id) as HTMLLinkElement | null
+    if (!href) {
+      existing?.remove()
+      document.documentElement.classList.remove("font-noto-sc")
+      return
+    }
+    if (existing) {
+      if (existing.href !== href) existing.href = href
+    } else {
+      const link = document.createElement("link")
+      link.id = id
+      link.rel = "stylesheet"
+      link.href = href
+      document.head.appendChild(link)
+    }
+    document.documentElement.classList.add("font-noto-sc")
+  }, [choice])
+}
+
 export default function App() {
   const [me, setMe] = useState<Me | null>(null)
   const [meError, setMeError] = useState("")
@@ -92,6 +120,7 @@ export default function App() {
   const effectiveConfig = config ?? DEFAULT_CONFIG
 
   const [dark, toggleDark] = useColorMode(effectiveConfig.default_theme)
+  useCjkFont(effectiveConfig.cjk_font)
   const utc = useUtcClock()
   const { nodes, error, closed, wsLive } = useNodes()
   const [openId, openTab, go] = useNodeRoute()
@@ -448,7 +477,7 @@ function FleetView({
       ) : (
         <div
           key={current === null ? "*" : `=${current}`}
-          className="grid items-start gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          className="grid items-stretch gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
         >
           {shown.map((n) => (
             <NodeStrip

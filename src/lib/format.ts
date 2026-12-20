@@ -82,6 +82,18 @@ export function cycle(billing: string): string {
   return CYCLE_WORDS[months] ?? (months % 12 ? `${months}个月付` : `${months / 12}年付`)
 }
 
+/** Short billing cycle label for compact card badges: 月, 季, 半年, 年, 2年, 一次. */
+export function shortCycle(billing: string): string {
+  if (billing === "once") return "一次"
+  const months = NAMED_CYCLES[billing] ?? Number(/^(\d+)m$/.exec(billing)?.[1])
+  if (!months) return billing
+  if (months === 1) return "月"
+  if (months === 3) return "季"
+  if (months === 6) return "半年"
+  if (months % 12 === 0) return months === 12 ? "年" : `${months / 12}年`
+  return `${months}月`
+}
+
 export function monthUsage(node: { month_used?: number; month_rx: number; month_tx: number; traffic_mode: string }): number {
   if (typeof node.month_used === "number") return node.month_used
   switch (node.traffic_mode) {

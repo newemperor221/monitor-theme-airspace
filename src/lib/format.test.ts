@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { axisTop, bytes, cycle, despike, money, pair, rateAxis, timeTicks, windows, withGaps } from "./format.ts"
+import { axisTop, bytes, cycle, despike, money, pair, rateAxis, shortCycle, timeTicks, windows, withGaps } from "./format.ts"
 
 assert.equal(bytes(0), "0 B")
 assert.equal(bytes(0.5), "0 B")
@@ -12,6 +12,10 @@ assert.equal(cycle("monthly"), "月付")
 assert.equal(cycle("once"), "一次性")
 assert.equal(cycle("18m"), "18个月付")
 assert.equal(cycle("60m"), "5年付")
+assert.equal(shortCycle("monthly"), "月")
+assert.equal(shortCycle("quarterly"), "季")
+assert.equal(shortCycle("once"), "一次")
+assert.equal(shortCycle("24m"), "2年")
 
 assert.ok(money(29.9, "CNY").includes("29.9"))
 assert.equal(money(10, "INVALID"), "INVALID 10.00")

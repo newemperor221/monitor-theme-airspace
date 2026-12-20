@@ -124,7 +124,7 @@ export function StatusPill({ node, compact = false }: { node: Node; compact?: bo
   )
 }
 
-export function ExpiryTag({ node, verbose = false }: { node: Node; verbose?: boolean }) {
+export function ExpiryTag({ node, verbose = false, pill = false }: { node: Node; verbose?: boolean; pill?: boolean }) {
   const days = node.expires_in !== undefined ? node.expires_in : daysUntil(node.expires_at)
   if (days === null) {
     return (
@@ -133,7 +133,9 @@ export function ExpiryTag({ node, verbose = false }: { node: Node; verbose?: boo
       </span>
     )
   }
-  const color = days < 0 || days === 0 ? "var(--rose)" : days <= 7 ? "var(--amber)" : "var(--muted)"
+  const urgent = days <= 0
+  const soon = days > 0 && days <= 7
+  const color = urgent ? "var(--rose)" : soon ? "var(--amber)" : "var(--muted)"
   const text =
     days < 0
       ? verbose
@@ -144,6 +146,20 @@ export function ExpiryTag({ node, verbose = false }: { node: Node; verbose?: boo
         : verbose
           ? `${days} 天后到期`
           : `${days}d`
+
+  if (pill && (urgent || soon)) {
+    return (
+      <span
+        className="font-mono-tech tnum inline-flex items-center rounded px-1.5 py-0.5 text-[10.5px] font-semibold"
+        style={{
+          color,
+          backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`,
+        }}
+      >
+        {text}
+      </span>
+    )
+  }
 
   return (
     <span className="font-mono-tech tnum text-[11px]" style={{ color }}>

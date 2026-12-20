@@ -1,0 +1,82 @@
+{
+  "name": "Airspace 航电雷达",
+  "short": "airspace",
+  "description": "现代航电玻璃座舱风格状态页，配备交互式全球节点坐标雷达图、应答机条带卡片与航迹表双视图",
+  "version": "1.0.0",
+  "author": "newemperor221",
+  "url": "https://github.com/newemperor221/monitor-theme-airspace",
+  "config": [
+    {
+      "type": "title",
+      "label": "雷达与总览"
+    },
+    {
+      "key": "show_radar",
+      "type": "boolean",
+      "label": "显示全球航点雷达图",
+      "default": true,
+      "help": "在列表顶部绘制按国家与城市坐标定位的实时航点雷达及航路弧"
+    },
+    {
+      "key": "show_summary",
+      "type": "boolean",
+      "label": "显示顶部遥测汇总",
+      "default": true,
+      "help": "显示在线舰队计数、峰值算力节点、今日/累计流量与实时速率曲线"
+    },
+    {
+      "key": "radar_hub_country",
+      "type": "select",
+      "label": "雷达航路汇聚锚点",
+      "default": "CN",
+      "options": [
+        { "value": "CN", "label": "东亚 / 中国" },
+        { "value": "US", "label": "北美" },
+        { "value": "DE", "label": "欧洲" },
+        { "value": "NONE", "label": "不绘制航路弧线" }
+      ],
+      "help": "雷达图上连接各在线海外节点的虚线航路汇聚点"
+    },
+    {
+      "type": "title",
+      "label": "列表与外观"
+    },
+    {
+      "key": "default_view",
+      "type": "select",
+      "label": "默认节点视图",
+      "default": "strips",
+      "options": [
+        { "value": "strips", "label": "应答机卡片" },
+        { "value": "table", "label": "紧凑航迹表" }
+      ],
+      "help": "访客进入页面时的默认列表排布，页面内仍可随时切换"
+    },
+    {
+      "key": "default_theme",
+      "type": "select",
+      "label": "默认配色模式",
+      "default": "dark",
+      "options": [
+        { "value": "dark", "label": "座舱暗夜（推荐）" },
+        { "value": "light", "label": "日间航电" },
+        { "value": "system", "label": "跟随系统" }
+      ],
+      "help": "访客未手动切换浅/深色时的默认外观"
+    },
+    {
+      "key": "show_remark",
+      "type": "boolean",
+      "label": "显示公开备注（NOTAM）",
+      "default": true,
+      "help": "以航行通告条样式展示节点公开备注"
+    },
+    {
+      "key": "show_billing",
+      "type": "boolean",
+      "label": "显示到期与续费信息",
+      "default": true,
+      "help": "在卡片、表格与详情页显示续费周期及到期倒计时"
+    }
+  ]
+}

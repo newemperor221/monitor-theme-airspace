@@ -309,12 +309,19 @@ export function LatencyChart({
           loss: p.loss ?? 0,
         }
       })
+      const validLats = pts.map((p) => p.latency).filter((v): v is number => v !== null).sort((a, b) => a - b)
+      const medLat = validLats.length ? validLats[validLats.length >> 1] : null
+      const minLat = validLats.length ? validLats[0] : null
+      const maxLat = validLats.length ? validLats[validLats.length - 1] : null
       return {
         id,
         name: probes[id] ?? `探测 ${id}`,
         color: PROBE_COLORS[idx % PROBE_COLORS.length],
         // Exact hub window loss, never averaged from buckets.
         loss: lossMap?.[id] ?? 0,
+        medLat,
+        minLat,
+        maxLat,
         points: merged,
       }
     })
@@ -442,6 +449,43 @@ export function LatencyChart({
             <span>削峰</span>
           </label>
         </div>
+      </div>
+
+      {/* Instant Carrier Median / Range / Loss Summary Ribbon */}
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {probeSeries.map((s) => {
+          const active = !hidden.includes(s.id)
+          return (
+            <button
+              key={`sum-${s.id}`}
+              type="button"
+              onClick={() => setHidden((prev) => (active ? [...prev, s.id] : prev.filter((id) => id !== s.id)))}
+              className={`font-mono-tech tnum flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                active
+                  ? "border-[var(--line-hi)] bg-[var(--surface-2)]/80"
+                  : "border-[var(--line)]/60 bg-[var(--surface-2)]/30 opacity-55"
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
+                <span className="truncate font-semibold">{s.name}</span>
+              </div>
+              <div className="flex items-baseline gap-2 shrink-0">
+                <span className="text-sm font-bold">{s.medLat !== null ? `${Math.round(s.medLat)} ms` : "—"}</span>
+                {s.minLat !== null && s.maxLat !== null && (
+                  <span className="hidden text-[10.5px] text-[var(--muted)] xl:inline">
+                    {Math.round(s.minLat)}–{Math.round(s.maxLat)}
+                  </span>
+                )}
+                {s.loss > 0 && (
+                  <span className="text-[11px] font-semibold text-[var(--amber)]">
+                    丢 {s.loss < 1 ? "<1" : Math.round(s.loss)}%
+                  </span>
+                )}
+              </div>
+            </button>
+          )
+        })}
       </div>
 
       {shown.length === 0 ? (

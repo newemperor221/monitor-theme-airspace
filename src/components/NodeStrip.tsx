@@ -6,26 +6,34 @@ import type { Node } from "@/lib/api"
 import type { AirspaceConfig } from "@/lib/config"
 import { baseOf, bytes, deployed, FOREVER, monthUsage, osName, pair, percent, rate, sinceSeen, uptime } from "@/lib/format"
 
-function GaugeBar({ pctVal, color }: { pctVal: number | null; color: string }) {
+function EicasBar({ pctVal, color, alert = false }: { pctVal: number | null; color: string; alert?: boolean }) {
   const width = pctVal === null ? 0 : Math.max(0, Math.min(100, pctVal))
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
-      <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${width}%`, backgroundColor: color }} />
+    <div className="relative h-[7px] w-full overflow-hidden rounded-[3px] bg-[var(--surface-2)]">
+      <div
+        className="h-full rounded-[2px] transition-[width] duration-300"
+        style={{
+          width: `${width}%`,
+          backgroundColor: color,
+          boxShadow: alert ? `0 0 8px ${color}` : undefined,
+        }}
+      />
+      <div className="eicas-ticks pointer-events-none absolute inset-0" />
     </div>
   )
 }
 
-/**
- * Off-screen paused wrapper (same strategy as monitor-theme-default) so a fleet
- * of 100-200 nodes stays fast on 2-second WebSocket pushes.
- */
 export function NodeStrip({
   node,
   config,
+  highlighted = false,
+  onHover,
   onOpen,
 }: {
   node: Node
   config: AirspaceConfig
+  highlighted?: boolean
+  onHover?: (id: number | null) => void
   onOpen: (id: number) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -45,17 +53,30 @@ export function NodeStrip({
   const [shown, setShown] = useState(node)
   if (near && shown !== node) setShown(node)
 
-  return <LiveStrip ref={ref} node={shown} config={config} onOpen={onOpen} />
+  return (
+    <LiveStrip
+      ref={ref}
+      node={shown}
+      config={config}
+      highlighted={highlighted}
+      onHover={onHover}
+      onOpen={onOpen}
+    />
+  )
 }
 
 const LiveStrip = memo(function LiveStrip({
   node,
   config,
+  highlighted,
+  onHover,
   onOpen,
   ref,
 }: {
   node: Node
   config: AirspaceConfig
+  highlighted: boolean
+  onHover?: (id: number | null) => void
   onOpen: (id: number) => void
   ref: Ref<HTMLDivElement>
 }) {
@@ -67,8 +88,8 @@ const LiveStrip = memo(function LiveStrip({
 
   const used = monthUsage(node)
   const quotaPct = node.traffic_limit > 0 ? percent(used, node.traffic_limit) : null
-  const quotaColor = quotaPct !== null && quotaPct > 100 ? "var(--rose)" : quotaPct !== null && quotaPct > 85 ? "var(--amber)" : "var(--green)"
-
+  const quotaOver = quotaPct !== null && quotaPct > 100
+  const quotaColor = quotaOver ? "var(--rose)" : quotaPct !== null && quotaPct > 85 ? "var(--amber)" : "var(--green)"
   const remarkText = (config.show_remark ? node.public_remark : "") || ""
 
   return (
@@ -77,10 +98,33 @@ const LiveStrip = memo(function LiveStrip({
       role="button"
       tabIndex={0}
       onClick={() => onOpen(node.id)}
+      onMouseEnter={() => onHover?.(node.id)}
+      onMouseLeave={() => onHover?.(null)}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen(node.id))}
-      style={{ borderLeftColor: accentColor, borderLeftWidth: "3px" }}
-      className="group flex min-w-0 cursor-pointer flex-col justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 transition-colors hover:border-[var(--cyan)]"
+      style={{
+        borderLeftColor: accentColor,
+        borderLeftWidth: "3px",
+      }}
+      className={`group relative flex min-w-0 cursor-pointer flex-col justify-between gap-3 rounded-xl border bg-[var(--surface)] p-3.5 transition-colors ${
+        highlighted
+          ? "border-[var(--cyan)] shadow-[0_0_0_1px_var(--cyan)]"
+          : "border-[var(--line)] hover:border-[var(--cyan)]"
+      }`}
     >
+      {/* Subtle Avionics HUD Corner Reticle Ticks on Hover / Radar-Lock */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute right-1.5 top-1.5 size-2 border-r border-t border-[var(--cyan)] transition-opacity ${
+          highlighted ? "opacity-90" : "opacity-0 group-hover:opacity-80"
+        }`}
+      />
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute bottom-1.5 right-1.5 size-2 border-b border-r border-[var(--cyan)] transition-opacity ${
+          highlighted ? "opacity-90" : "opacity-0 group-hover:opacity-80"
+        }`}
+      />
+
       {/* Top Identity Row */}
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0">
@@ -106,12 +150,12 @@ const LiveStrip = memo(function LiveStrip({
         </div>
       </div>
 
-      {/* Body: Offline / Pending / Live Avionics Telemetry */}
+      {/* Body: Offline / Pending / Live EICAS Telemetry */}
       {down ? (
         <div
           className="font-mono-tech flex flex-col items-center justify-center gap-1 rounded-lg border px-3 py-4 text-center text-xs"
           style={{
-            borderColor: "color-mix(in srgb, var(--rose) 35%, transparent)",
+            borderColor: "color-mix(in srgb, var(--rose) 38%, transparent)",
             backgroundColor: "color-mix(in srgb, var(--rose) 9%, transparent)",
             color: "var(--rose)",
           }}
@@ -128,7 +172,7 @@ const LiveStrip = memo(function LiveStrip({
         <div
           className="font-mono-tech flex flex-col items-center justify-center gap-1 rounded-lg border px-3 py-4 text-center text-xs"
           style={{
-            borderColor: "color-mix(in srgb, var(--amber) 35%, transparent)",
+            borderColor: "color-mix(in srgb, var(--amber) 38%, transparent)",
             backgroundColor: "color-mix(in srgb, var(--amber) 9%, transparent)",
             color: "var(--amber)",
           }}
@@ -154,7 +198,7 @@ const LiveStrip = memo(function LiveStrip({
                   {m ? `${m.cpu.toFixed(1)}%` : "—"}
                 </span>
               </div>
-              <GaugeBar pctVal={m ? m.cpu : null} color={m && m.cpu >= 85 ? "var(--rose)" : "var(--cyan)"} />
+              <EicasBar pctVal={m ? m.cpu : null} color={m && m.cpu >= 85 ? "var(--rose)" : "var(--cyan)"} alert={Boolean(m && m.cpu >= 85)} />
               <div className="mt-1 truncate text-[10.5px] text-[var(--muted)]">
                 L {m ? m.load.map((v) => v.toFixed(2)).join(" ") : "—"}
               </div>
@@ -166,7 +210,7 @@ const LiveStrip = memo(function LiveStrip({
                 <span className="text-[var(--muted)]">MEM</span>
                 <span className="font-semibold">{m ? `${percent(m.mem_used, m.mem_total).toFixed(0)}%` : "—"}</span>
               </div>
-              <GaugeBar pctVal={m ? percent(m.mem_used, m.mem_total) : null} color="var(--violet)" />
+              <EicasBar pctVal={m ? percent(m.mem_used, m.mem_total) : null} color="var(--violet)" />
               <div className="mt-1 truncate text-[10.5px] text-[var(--muted)]">
                 {m ? pair(m.mem_used, m.mem_total) : bytes(node.mem_total)}
               </div>
@@ -178,7 +222,7 @@ const LiveStrip = memo(function LiveStrip({
                 <span className="text-[var(--muted)]">DISK</span>
                 <span className="font-semibold">{m ? `${percent(m.disk_used, m.disk_total).toFixed(0)}%` : "—"}</span>
               </div>
-              <GaugeBar pctVal={m ? percent(m.disk_used, m.disk_total) : null} color="var(--muted)" />
+              <EicasBar pctVal={m ? percent(m.disk_used, m.disk_total) : null} color="var(--muted)" />
               <div className="mt-1 truncate text-[10.5px] text-[var(--muted)]">
                 {m ? pair(m.disk_used, m.disk_total) : bytes(node.disk_total)}
               </div>
@@ -192,7 +236,7 @@ const LiveStrip = memo(function LiveStrip({
                   {quotaPct !== null ? `${quotaPct.toFixed(0)}%` : FOREVER}
                 </span>
               </div>
-              <GaugeBar pctVal={quotaPct === null ? 0 : quotaPct} color={quotaColor} />
+              <EicasBar pctVal={quotaPct === null ? 0 : quotaPct} color={quotaColor} alert={quotaOver} />
               <div className="mt-1 truncate text-[10.5px] text-[var(--muted)]">
                 {node.traffic_limit > 0
                   ? pair(used, node.traffic_limit, baseOf(node))

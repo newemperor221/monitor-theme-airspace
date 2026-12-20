@@ -11,8 +11,9 @@ type SortKey = "default" | "cpu" | "mem" | "net" | "quota" | "expiry"
 function MiniBar({ val, color }: { val: number; color: string }) {
   const clamped = Math.max(0, Math.min(100, val))
   return (
-    <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
-      <div className="h-full rounded-full" style={{ width: `${clamped}%`, backgroundColor: color }} />
+    <div className="relative h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--surface-2)]">
+      <div className="h-full rounded-[2px]" style={{ width: `${clamped}%`, backgroundColor: color }} />
+      <div className="eicas-ticks pointer-events-none absolute inset-0" />
     </div>
   )
 }
@@ -20,10 +21,14 @@ function MiniBar({ val, color }: { val: number; color: string }) {
 export function NodeTable({
   nodes,
   config,
+  highlightedId = null,
+  onHover,
   onOpen,
 }: {
   nodes: Node[]
   config: AirspaceConfig
+  highlightedId?: number | null
+  onHover?: (id: number | null) => void
   onOpen: (id: number) => void
 }) {
   const [sortBy, setSortBy] = useState<SortKey>("default")
@@ -117,7 +122,11 @@ export function NodeTable({
               <tr
                 key={n.id}
                 onClick={() => onOpen(n.id)}
-                className={`cursor-pointer transition-colors hover:bg-[var(--cyan)]/6 ${down ? "opacity-75" : ""}`}
+                onMouseEnter={() => onHover?.(n.id)}
+                onMouseLeave={() => onHover?.(null)}
+                className={`cursor-pointer transition-colors ${
+                  highlightedId === n.id ? "bg-[var(--cyan)]/12" : "hover:bg-[var(--cyan)]/6"
+                } ${down ? "opacity-75" : ""}`}
               >
                 <td className="max-w-[260px] px-3.5 py-2.5">
                   <div className="flex min-w-0 items-center gap-1.5">

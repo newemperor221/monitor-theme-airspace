@@ -89,13 +89,17 @@ export function NodeDetail({
             <div>
               <div className="text-[10.5px] text-[var(--muted)]">CPU / LOAD</div>
               <div className="mt-0.5 text-sm font-bold text-[var(--cyan)]">
-                {m.cpu.toFixed(1)}% <span className="text-[11px] font-normal text-[var(--muted)]">({m.load.map((v) => v.toFixed(2)).join(" ")})</span>
+                {m.cpu.toFixed(1)}%{" "}
+                <span className="text-[11px] font-normal text-[var(--muted)]">
+                  ({m.load.map((v) => v.toFixed(2)).join(" ")})
+                </span>
               </div>
             </div>
             <div>
               <div className="text-[10.5px] text-[var(--muted)]">MEMORY / SWAP</div>
               <div className="mt-0.5 text-sm font-bold">
-                {bytes(m.mem_used)} <span className="text-[11px] font-normal text-[var(--muted)]">/ {bytes(m.mem_total)}</span>
+                {bytes(m.mem_used)}{" "}
+                <span className="text-[11px] font-normal text-[var(--muted)]">/ {bytes(m.mem_total)}</span>
               </div>
             </div>
             <div>
@@ -138,7 +142,8 @@ export function NodeDetail({
             label="TODAY / MONTH TRAFFIC"
             value={
               <span className="font-mono-tech tnum">
-                今日 ↓{bytes(node.day_rx, undefined, base)} ↑{bytes(node.day_tx, undefined, base)} · 月 {bytes(used, undefined, base)}
+                今日 ↓{bytes(node.day_rx, undefined, base)} ↑{bytes(node.day_tx, undefined, base)} · 月{" "}
+                {bytes(used, undefined, base)}
                 {node.traffic_limit > 0 ? ` / ${bytes(node.traffic_limit, undefined, base)}` : ` / ${FOREVER}`}
               </span>
             }
@@ -148,7 +153,9 @@ export function NodeDetail({
               label="BILLING / EXPIRY"
               value={
                 <span className="font-mono-tech inline-flex items-center gap-2">
-                  <span>{node.price > 0 ? `${money(node.price, node.currency)} / ${cycle(node.billing_cycle)}` : "免费"}</span>
+                  <span>
+                    {node.price > 0 ? `${money(node.price, node.currency)} / ${cycle(node.billing_cycle)}` : "免费"}
+                  </span>
                   <span className="text-[var(--muted)]">·</span>
                   <ExpiryTag node={node} verbose />
                 </span>
@@ -243,6 +250,21 @@ const NodeHistory = memo(function NodeHistory({
     }
   }, [metricRows])
 
+  const stats = useMemo(() => {
+    if (!metricRows.length) return null
+    const avg = (pick: (p: (typeof metricRows)[number]) => number) =>
+      metricRows.reduce((s, p) => s + pick(p), 0) / metricRows.length
+    const max = (pick: (p: (typeof metricRows)[number]) => number) =>
+      metricRows.reduce((hi, p) => Math.max(hi, pick(p)), 0)
+    return {
+      cpuAvg: avg((p) => p.cpu),
+      cpuMax: max((p) => p.cpu),
+      memAvg: avg((p) => p.mem_used),
+      memMax: max((p) => p.mem_used),
+      diskLast: metricRows[metricRows.length - 1].disk_used,
+    }
+  }, [metricRows])
+
   return (
     <section className="space-y-4">
       {/* Scope Controls */}
@@ -296,7 +318,10 @@ const NodeHistory = memo(function NodeHistory({
           ))}
         </div>
       ) : failed ? (
-        <div className="rounded-xl border border-[var(--rose)]/40 bg-[var(--surface)] py-10 text-center text-xs text-[var(--rose)]" role="alert">
+        <div
+          className="rounded-xl border border-[var(--rose)]/40 bg-[var(--surface)] py-10 text-center text-xs text-[var(--rose)]"
+          role="alert"
+        >
           读取历史遥测失败：{failed}
           <button
             type="button"
@@ -312,6 +337,7 @@ const NodeHistory = memo(function NodeHistory({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <ResourceChart
             title="CPU 利用率"
+            subtitle={stats ? `均值 ${stats.cpuAvg.toFixed(1)}% · 峰值 ${stats.cpuMax.toFixed(1)}%` : undefined}
             rows={metricRows}
             hours={hours}
             domain={[0, cpuCeiling]}
@@ -321,7 +347,11 @@ const NodeHistory = memo(function NodeHistory({
           />
           <ResourceChart
             title="内存占用"
-            subtitle={`总量 ${bytes(memTotal)}`}
+            subtitle={
+              stats
+                ? `均值 ${bytes(stats.memAvg)} · 峰值 ${bytes(stats.memMax)} / ${bytes(memTotal)}`
+                : `总量 ${bytes(memTotal)}`
+            }
             rows={metricRows}
             hours={hours}
             domain={[0, Math.max(memTotal, 1)]}
@@ -345,7 +375,7 @@ const NodeHistory = memo(function NodeHistory({
           />
           <ResourceChart
             title="硬盘占用"
-            subtitle={`总量 ${bytes(diskTotal)}`}
+            subtitle={stats ? `当前 ${bytes(stats.diskLast)} / ${bytes(diskTotal)}` : `总量 ${bytes(diskTotal)}`}
             rows={metricRows}
             hours={hours}
             domain={[0, Math.max(diskTotal, 1)]}

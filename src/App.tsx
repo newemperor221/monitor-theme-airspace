@@ -291,6 +291,7 @@ function FleetView({
   const groups = groupsOf(nodes)
   const ungrouped = nodes.filter((n) => !n.group).length
   const current = group === null || (group === "" ? ungrouped > 0 : groups.includes(group)) ? group : null
+  const [highlightedId, setHighlightedId] = useState<number | null>(null)
 
   useEffect(() => {
     if (current !== group) onGroup(current)
@@ -325,10 +326,13 @@ function FleetView({
             <div className="lg:absolute lg:inset-0">
               <RadarMap
                 nodes={shown}
+                group={current}
                 hubCountry={config.radar_hub_country}
                 rxRate={speedNow.rx}
                 txRate={speedNow.tx}
                 fillHeight
+                highlightedId={highlightedId}
+                onHoverNode={setHighlightedId}
                 onOpen={onOpen}
               />
             </div>
@@ -340,9 +344,12 @@ function FleetView({
       ) : config.show_radar ? (
         <RadarMap
           nodes={shown}
+          group={current}
           hubCountry={config.radar_hub_country}
           rxRate={speedNow.rx}
           txRate={speedNow.tx}
+          highlightedId={highlightedId}
+          onHoverNode={setHighlightedId}
           onOpen={onOpen}
         />
       ) : config.show_summary ? (
@@ -435,14 +442,21 @@ function FleetView({
           没有匹配 “{search}” 的节点
         </div>
       ) : view === "table" ? (
-        <NodeTable nodes={shown} config={config} onOpen={onOpen} />
+        <NodeTable nodes={shown} config={config} highlightedId={highlightedId} onHover={setHighlightedId} onOpen={onOpen} />
       ) : (
         <div
           key={current === null ? "*" : `=${current}`}
           className="grid items-start gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
         >
           {shown.map((n) => (
-            <NodeStrip key={n.id} node={n} config={config} onOpen={onOpen} />
+            <NodeStrip
+              key={n.id}
+              node={n}
+              config={config}
+              highlighted={highlightedId === n.id}
+              onHover={setHighlightedId}
+              onOpen={onOpen}
+            />
           ))}
         </div>
       )}

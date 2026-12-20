@@ -2,43 +2,49 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #edf3f9;
-  --surface: rgba(255, 255, 255, 0.92);
+  --bg: #eaf1f8;
+  --surface: rgba(255, 255, 255, 0.94);
   --surface-solid: #ffffff;
-  --surface-2: #e1ebf5;
-  --line: #c6d7e8;
-  --line-hi: #8eb2d4;
-  --fg: #0c1d2e;
-  --muted: #4f6982;
+  --surface-2: #dde8f3;
+  --line: #c1d4e6;
+  --line-hi: #7fa7cd;
+  --fg: #0b1c2d;
+  --muted: #4b657e;
   --cyan: #0284c7;
-  --green: #16a34a;
-  --amber: #d97706;
-  --rose: #e11d48;
+  --green: #15803d;
+  --amber: #c26a05;
+  --rose: #dc2626;
   --violet: #7c3aed;
   --grid-line: rgba(2, 132, 199, 0.065);
-  --land-fill: #cde0f2;
-  --land-stroke: rgba(2, 132, 199, 0.34);
-  --chart-grid: #d4e2ef;
+  --ocean-bg: #d9e7f4;
+  --land-fill: #f3f8fd;
+  --land-stroke: rgba(2, 132, 199, 0.5);
+  --border-stroke: rgba(2, 132, 199, 0.22);
+  --chart-grid: #cfe0ef;
+  --tick-notch: rgba(11, 28, 45, 0.22);
 }
 
 .dark {
-  --bg: #070b12;
-  --surface: rgba(13, 20, 32, 0.9);
-  --surface-solid: #0d1420;
-  --surface-2: #0a101b;
-  --line: #1b2d44;
-  --line-hi: #2d4e73;
-  --fg: #e4f0fb;
-  --muted: #7b96b4;
+  --bg: #060a11;
+  --surface: rgba(12, 19, 31, 0.92);
+  --surface-solid: #0c131f;
+  --surface-2: #080e18;
+  --line: #1a2c44;
+  --line-hi: #2f547c;
+  --fg: #e6f1fc;
+  --muted: #7c97b5;
   --cyan: #38bdf8;
   --green: #22c55e;
   --amber: #f59e0b;
   --rose: #f43f5e;
   --violet: #a78bfa;
   --grid-line: rgba(56, 189, 248, 0.045);
-  --land-fill: #132238;
-  --land-stroke: rgba(56, 189, 248, 0.3);
-  --chart-grid: #19293f;
+  --ocean-bg: #060c15;
+  --land-fill: #152842;
+  --land-stroke: rgba(56, 189, 248, 0.44);
+  --border-stroke: rgba(56, 189, 248, 0.2);
+  --chart-grid: #182940;
+  --tick-notch: rgba(6, 10, 17, 0.65);
 }
 
 html,
@@ -67,10 +73,29 @@ body {
   font-family: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
 }
 
+/* Subtle EICAS 25%/50%/75% tick overlay on avionics scale bars */
+.eicas-ticks {
+  background-image: linear-gradient(
+    to right,
+    transparent calc(25% - 0.5px),
+    var(--tick-notch) calc(25% - 0.5px),
+    var(--tick-notch) calc(25% + 0.5px),
+    transparent calc(25% + 0.5px),
+    transparent calc(50% - 0.5px),
+    var(--tick-notch) calc(50% - 0.5px),
+    var(--tick-notch) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px),
+    transparent calc(75% - 0.5px),
+    var(--tick-notch) calc(75% - 0.5px),
+    var(--tick-notch) calc(75% + 0.5px),
+    transparent calc(75% + 0.5px)
+  );
+}
+
 @keyframes radar-ping {
   0% {
     transform: scale(1);
-    opacity: 0.72;
+    opacity: 0.78;
   }
   100% {
     transform: scale(2.9);

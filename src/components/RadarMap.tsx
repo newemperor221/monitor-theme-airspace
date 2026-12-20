@@ -24,12 +24,14 @@ export function RadarMap({
   hubCountry,
   rxRate,
   txRate,
+  fillHeight = false,
   onOpen,
 }: {
   nodes: Node[]
   hubCountry: "CN" | "US" | "DE" | "NONE"
   rxRate: number
   txRate: number
+  fillHeight?: boolean
   onOpen: (id: number) => void
 }) {
   const [sector, setSector] = useState<SectorKey>("global")
@@ -129,12 +131,16 @@ export function RadarMap({
       </div>
 
       {/* HD Natural Earth 50m SVG Radar Scope */}
-      <div className="relative flex flex-1 flex-col overflow-hidden rounded-lg border border-[var(--line)]/70 bg-[var(--surface-2)]">
+      <div
+        className={`relative overflow-hidden rounded-lg border border-[var(--line)]/70 bg-[var(--surface-2)] ${
+          fillHeight ? "h-56 sm:h-64 lg:h-auto lg:min-h-0 lg:flex-1" : "h-56 sm:h-72 lg:h-[340px]"
+        }`}
+      >
         <svg
           viewBox={`${vb[0]} ${vb[1]} ${vb[2]} ${vb[3]}`}
           preserveAspectRatio="xMidYMid meet"
           shapeRendering="geometricPrecision"
-          className="block min-h-[220px] w-full flex-1 select-none sm:min-h-[270px]"
+          className="block h-full w-full select-none"
           role="img"
           aria-label="高清全球节点雷达分布图"
         >

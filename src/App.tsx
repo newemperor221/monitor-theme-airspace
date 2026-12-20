@@ -321,14 +321,17 @@ function FleetView({
       {/* Top Radar + Summary Deck */}
       {config.show_radar && config.show_summary ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-8">
-            <RadarMap
-              nodes={shown}
-              hubCountry={config.radar_hub_country}
-              rxRate={speedNow.rx}
-              txRate={speedNow.tx}
-              onOpen={onOpen}
-            />
+          <div className="lg:relative lg:col-span-8">
+            <div className="lg:absolute lg:inset-0">
+              <RadarMap
+                nodes={shown}
+                hubCountry={config.radar_hub_country}
+                rxRate={speedNow.rx}
+                txRate={speedNow.tx}
+                fillHeight
+                onOpen={onOpen}
+              />
+            </div>
           </div>
           <div className="lg:col-span-4">
             <SummaryRail nodes={groupNodes} group={current} stacked onOpen={onOpen} />

@@ -2,7 +2,7 @@
   "name": "Airspace 航电雷达",
   "short": "airspace",
   "description": "现代航电玻璃座舱风格状态页，配备交互式全球节点坐标雷达图、应答机条带卡片与航迹表双视图",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "newemperor221",
   "url": "https://github.com/newemperor221/monitor-theme-airspace",
   "config": [

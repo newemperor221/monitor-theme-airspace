@@ -5,6 +5,7 @@ import { CallsignBadge, CountryFlag, ExpiryTag, OsIcon, StatusPill } from "@/com
 import type { Node } from "@/lib/api"
 import type { AirspaceConfig } from "@/lib/config"
 import { baseOf, bytes, deployed, FOREVER, monthUsage, osName, pair, percent, rate, sinceSeen, uptime } from "@/lib/format"
+import { latencyTone, useNodePing, type ProbeSnapshot } from "@/lib/pingStore"
 
 function EicasBar({ pctVal, color, alert = false }: { pctVal: number | null; color: string; alert?: boolean }) {
   const width = pctVal === null ? 0 : Math.max(0, Math.min(100, pctVal))
@@ -23,6 +24,52 @@ function EicasBar({ pctVal, color, alert = false }: { pctVal: number | null; col
   )
 }
 
+function CardPingStrip({
+  probes,
+  onOpenLatency,
+}: {
+  probes: ProbeSnapshot[]
+  onOpenLatency: () => void
+}) {
+  if (probes.length === 0) return null
+  const cols = probes.length === 1 ? "grid-cols-1" : probes.length === 2 ? "grid-cols-2" : "grid-cols-3"
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      title="点击直达网络延迟曲线"
+      onClick={(e) => {
+        e.stopPropagation()
+        onOpenLatency()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          e.stopPropagation()
+          onOpenLatency()
+        }
+      }}
+      className={`font-mono-tech tnum grid ${cols} gap-1.5 rounded-lg border border-[var(--line)]/65 bg-[var(--surface-2)]/70 p-1.5 transition-colors hover:border-[var(--cyan)]/60`}
+    >
+      {probes.slice(0, 6).map((p) => {
+        const tone = latencyTone(p.latency, p.loss)
+        return (
+          <div key={p.id} className="flex min-w-0 items-center justify-between gap-1 rounded px-1 py-0.5 text-[10.5px]">
+            <span className="flex min-w-0 items-center gap-1 text-[var(--muted)]">
+              <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: tone }} />
+              <span className="truncate">{p.name}</span>
+            </span>
+            <span className="shrink-0 font-semibold" style={{ color: tone }}>
+              {p.latency === null ? "超时" : `${Math.round(p.latency)}ms`}
+              {p.loss >= 1 ? <span className="ml-0.5 text-[9.5px] opacity-85">·{Math.round(p.loss)}%</span> : null}
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function NodeStrip({
   node,
   config,
@@ -34,7 +81,7 @@ export function NodeStrip({
   config: AirspaceConfig
   highlighted?: boolean
   onHover?: (id: number | null) => void
-  onOpen: (id: number) => void
+  onOpen: (id: number, tab?: "resources" | "latency") => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(true)
@@ -53,12 +100,16 @@ export function NodeStrip({
   const [shown, setShown] = useState(node)
   if (near && shown !== node) setShown(node)
 
+  const pingEnabled = config.show_card_ping && node.online && Boolean(node.metrics) && near
+  const pingSummary = useNodePing(node.id, pingEnabled)
+
   return (
     <LiveStrip
       ref={ref}
       node={shown}
       config={config}
       highlighted={highlighted}
+      probes={pingSummary?.probes ?? null}
       onHover={onHover}
       onOpen={onOpen}
     />
@@ -69,6 +120,7 @@ const LiveStrip = memo(function LiveStrip({
   node,
   config,
   highlighted,
+  probes,
   onHover,
   onOpen,
   ref,
@@ -76,8 +128,9 @@ const LiveStrip = memo(function LiveStrip({
   node: Node
   config: AirspaceConfig
   highlighted: boolean
+  probes: ProbeSnapshot[] | null
   onHover?: (id: number | null) => void
-  onOpen: (id: number) => void
+  onOpen: (id: number, tab?: "resources" | "latency") => void
   ref: Ref<HTMLDivElement>
 }) {
   const m = node.metrics
@@ -245,8 +298,13 @@ const LiveStrip = memo(function LiveStrip({
             </div>
           </div>
 
+          {/* 3-Carrier Live Latency Strip (click jumps straight to Smokeping chart) */}
+          {probes && probes.length > 0 && (
+            <CardPingStrip probes={probes} onOpenLatency={() => onOpen(node.id, "latency")} />
+          )}
+
           {/* Bottom Telemetry Vector Bar */}
-          <div className="font-mono-tech tnum flex items-center justify-between gap-2 border-t border-[var(--line)]/70 pt-2.5 text-[11px]">
+          <div className="font-mono-tech tnum flex items-center justify-between gap-2 border-t border-[var(--line)]/70 pt-2 text-[11px]">
             <div className="flex items-center gap-3">
               <span className="text-[var(--green)]">▼ {m ? rate(m.net_rx) : "—"}</span>
               <span className="text-[var(--cyan)]">▲ {m ? rate(m.net_tx) : "—"}</span>

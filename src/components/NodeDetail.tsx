@@ -35,11 +35,13 @@ function Fact({ label, value }: { label: string; value?: React.ReactNode }) {
 
 export function NodeDetail({
   node,
+  initialTab = "resources",
   historyDays,
   config,
   onBack,
 }: {
   node: Node
+  initialTab?: "resources" | "latency"
   historyDays: number
   config: AirspaceConfig
   onBack: () => void
@@ -181,6 +183,7 @@ export function NodeDetail({
       {/* Memoized History Scope: stays stable across 2-second WebSocket pushes */}
       <NodeHistory
         nodeId={node.id}
+        initialTab={initialTab}
         historyDays={historyDays}
         memTotal={node.mem_total}
         diskTotal={node.disk_total}
@@ -191,17 +194,22 @@ export function NodeDetail({
 
 const NodeHistory = memo(function NodeHistory({
   nodeId,
+  initialTab,
   historyDays,
   memTotal,
   diskTotal,
 }: {
   nodeId: number
+  initialTab: "resources" | "latency"
   historyDays: number
   memTotal: number
   diskTotal: number
 }) {
   const ranges = useMemo(() => windows(historyDays), [historyDays])
-  const [tab, setTab] = useState<"resources" | "latency">("resources")
+  const [tab, setTab] = useState<"resources" | "latency">(initialTab)
+  useEffect(() => {
+    setTab(initialTab)
+  }, [nodeId, initialTab])
   const [picked, setPicked] = useState({ resources: 6, latency: 6 })
   const hours = picked[tab]
   const [attempt, setAttempt] = useState(0)

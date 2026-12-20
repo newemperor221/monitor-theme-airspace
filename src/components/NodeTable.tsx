@@ -5,6 +5,7 @@ import { CallsignBadge, CountryFlag, ExpiryTag, OsIcon, StatusPill } from "@/com
 import type { Node } from "@/lib/api"
 import type { AirspaceConfig } from "@/lib/config"
 import { baseOf, bytes, cycle, daysUntil, deployed, FOREVER, money, monthUsage, osName, percent, rate } from "@/lib/format"
+import { latencyTone, useNodePing } from "@/lib/pingStore"
 
 type SortKey = "default" | "cpu" | "mem" | "net" | "quota" | "expiry"
 
@@ -14,6 +15,54 @@ function MiniBar({ val, color }: { val: number; color: string }) {
     <div className="relative h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--surface-2)]">
       <div className="h-full rounded-[2px]" style={{ width: `${clamped}%`, backgroundColor: color }} />
       <div className="eicas-ticks pointer-events-none absolute inset-0" />
+    </div>
+  )
+}
+
+function RowPingCell({
+  node,
+  enabled,
+  onOpenLatency,
+}: {
+  node: Node
+  enabled: boolean
+  onOpenLatency: () => void
+}) {
+  const summary = useNodePing(node.id, enabled && node.online && Boolean(node.metrics))
+  const probes = summary?.probes ?? []
+  if (!node.online || !node.metrics) return <span className="text-[var(--muted)]">—</span>
+  if (summary?.status === "empty") return <span className="text-[var(--muted)]">—</span>
+  if (probes.length === 0) return <span className="text-[var(--muted)] opacity-50">…</span>
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      title="点击直达网络延迟曲线"
+      onClick={(e) => {
+        e.stopPropagation()
+        onOpenLatency()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          e.stopPropagation()
+          onOpenLatency()
+        }
+      }}
+      className="font-mono-tech tnum flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] hover:underline"
+    >
+      {probes.slice(0, 3).map((p) => {
+        const tone = latencyTone(p.latency, p.loss)
+        return (
+          <span key={p.id} className="inline-flex items-center gap-1 whitespace-nowrap">
+            <span className="text-[var(--muted)]">{p.name}</span>
+            <span className="font-semibold" style={{ color: tone }}>
+              {p.latency === null ? "超时" : `${Math.round(p.latency)}ms`}
+            </span>
+          </span>
+        )
+      })}
     </div>
   )
 }
@@ -29,7 +78,7 @@ export function NodeTable({
   config: AirspaceConfig
   highlightedId?: number | null
   onHover?: (id: number | null) => void
-  onOpen: (id: number) => void
+  onOpen: (id: number, tab?: "resources" | "latency") => void
 }) {
   const [sortBy, setSortBy] = useState<SortKey>("default")
   const [desc, setDesc] = useState(true)
@@ -100,6 +149,11 @@ export function NodeTable({
             <th className="w-36 px-2.5 py-2.5">
               <HeadBtn k="net" label="实时速率" />
             </th>
+            {config.show_card_ping && (
+              <th className="w-44 px-2.5 py-2.5 font-mono-tech text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
+                三网延迟
+              </th>
+            )}
             <th className="w-32 px-2.5 py-2.5">
               <HeadBtn k="quota" label="月流量" />
             </th>
@@ -198,6 +252,11 @@ export function NodeTable({
                     <span className="text-[var(--muted)]">—</span>
                   )}
                 </td>
+                {config.show_card_ping && (
+                  <td className="px-2.5 py-2.5">
+                    <RowPingCell node={n} enabled={config.show_card_ping} onOpenLatency={() => onOpen(n.id, "latency")} />
+                  </td>
+                )}
                 <td className="font-mono-tech tnum px-2.5 py-2.5">
                   <div className="mb-1 flex justify-between gap-1 text-[11px]">
                     <span className="truncate">{bytes(used, undefined, baseOf(n))}</span>

@@ -12,21 +12,22 @@ import { DEFAULT_CONFIG, loadConfig, type AirspaceConfig } from "@/lib/config"
 function useNodeRoute() {
   const read = () => {
     const match = location.pathname.match(/^\/node\/(\d+)/)
-    return match ? Number(match[1]) : null
+    const tab: "resources" | "latency" = location.hash === "#latency" ? "latency" : "resources"
+    return { id: match ? Number(match[1]) : null, tab }
   }
-  const [id, setId] = useState(read)
+  const [route, setRoute] = useState(read)
   useEffect(() => {
-    const sync = () => setId(read())
+    const sync = () => setRoute(read())
     addEventListener("popstate", sync)
     return () => removeEventListener("popstate", sync)
   }, [])
-  const go = useCallback((next: number | null) => {
-    const path = next === null ? "/" : `/node/${next}`
-    if (location.pathname !== path) history.pushState({}, "", path)
-    setId(next)
+  const go = useCallback((next: number | null, tab: "resources" | "latency" = "resources") => {
+    const path = next === null ? "/" : `/node/${next}${tab === "latency" ? "#latency" : ""}`
+    if (`${location.pathname}${location.hash}` !== path) history.pushState({}, "", path)
+    setRoute({ id: next, tab })
     scrollTo(0, 0)
   }, [])
-  return [id, go] as const
+  return [route.id, route.tab, go] as const
 }
 
 const DARK_MEDIA = matchMedia("(prefers-color-scheme: dark)")
@@ -93,7 +94,7 @@ export default function App() {
   const [dark, toggleDark] = useColorMode(effectiveConfig.default_theme)
   const utc = useUtcClock()
   const { nodes, error, closed, wsLive } = useNodes()
-  const [openId, go] = useNodeRoute()
+  const [openId, openTab, go] = useNodeRoute()
 
   const [group, setGroup] = useState<string | null>(null)
   const [viewOverride, setViewOverride] = useState<"strips" | "table" | null>(null)
@@ -231,6 +232,7 @@ export default function App() {
           ) : selected ? (
             <NodeDetail
               node={selected}
+              initialTab={openTab}
               historyDays={me.history_days ?? 7}
               config={effectiveConfig}
               onBack={() => go(null)}
@@ -286,7 +288,7 @@ function FleetView({
   onGroup: (g: string | null) => void
   onSearch: (q: string) => void
   onView: (v: "strips" | "table") => void
-  onOpen: (id: number) => void
+  onOpen: (id: number, tab?: "resources" | "latency") => void
 }) {
   const groups = groupsOf(nodes)
   const ungrouped = nodes.filter((n) => !n.group).length

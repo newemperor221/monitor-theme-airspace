@@ -7,6 +7,7 @@ export type AirspaceConfig = {
   radar_hub_country: "CN" | "US" | "DE" | "NONE"
   default_view: "strips" | "table"
   default_theme: "dark" | "light" | "system"
+  show_card_ping: boolean
   show_remark: boolean
   show_billing: boolean
 }
@@ -17,6 +18,7 @@ export const DEFAULT_CONFIG: AirspaceConfig = {
   radar_hub_country: "CN",
   default_view: "strips",
   default_theme: "dark",
+  show_card_ping: true,
   show_remark: true,
   show_billing: true,
 }

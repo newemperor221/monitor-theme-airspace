@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { layoutBeacons, resolveGeo } from "./geo.ts"
+import { greatCirclePaths, layoutBeacons, resolveGeo } from "./geo.ts"
 
 const lax = resolveGeo({ name: "洛杉矶 · CN2 GIA", country: "US" })
 assert.equal(lax.code, "LAX")
@@ -24,5 +24,13 @@ const placed = layoutBeacons([
 ])
 assert.equal(placed.length, 2)
 assert.notEqual(`${placed[0].px},${placed[0].py}`, `${placed[1].px},${placed[1].py}`)
+
+// China -> Los Angeles crosses the Pacific antimeridian and splits cleanly into 2 segments
+const pacific = greatCirclePaths(116.4, 34.5, -118.24, 34.05)
+assert.equal(pacific.length, 2)
+
+// China -> Frankfurt stays continuous in 1 segment
+const eurasia = greatCirclePaths(116.4, 34.5, 8.68, 50.11)
+assert.equal(eurasia.length, 1)
 
 console.log("geo.test.ts passed")

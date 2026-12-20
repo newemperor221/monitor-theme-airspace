@@ -4,36 +4,20 @@ import { Radio } from "lucide-react"
 import { CountryFlag } from "@/components/Badges"
 import type { Node } from "@/lib/api"
 import { deployed, percent, rate, sinceSeen, uptime } from "@/lib/format"
-import { HUB_ANCHORS, layoutBeacons, project, type PlacedBeacon } from "@/lib/geo"
+import { greatCirclePaths, HUB_ANCHORS, layoutBeacons, project, type PlacedBeacon } from "@/lib/geo"
+import { MAP_HEIGHT, MAP_WIDTH, WORLD_BORDERS_PATH, WORLD_LAND_PATH } from "@/lib/worldMapData"
 
-const WORLD_PATHS = [
-  // North America
-  "M58,48 L112,32 L188,36 L246,56 L284,82 L310,118 L286,148 L254,162 L226,188 L202,208 L184,188 L164,154 L142,126 L104,108 L74,84 Z",
-  // Greenland
-  "M334,20 L398,16 L418,44 L388,66 L350,56 Z",
-  // South America
-  "M244,210 L290,216 L342,256 L328,306 L292,358 L268,388 L254,366 L248,306 L230,256 Z",
-  // Europe
-  "M460,86 L492,58 L544,42 L592,48 L608,72 L594,100 L566,110 L532,120 L494,124 L466,112 Z",
-  // UK & Ireland
-  "M466,76 L482,74 L484,94 L466,96 Z",
-  // Africa
-  "M460,142 L516,134 L574,146 L604,194 L618,244 L586,310 L552,354 L526,346 L508,290 L484,244 L450,202 Z",
-  // Madagascar
-  "M618,286 L628,282 L626,314 L614,312 Z",
-  // Asia
-  "M596,48 L688,38 L798,44 L890,64 L930,92 L896,134 L868,172 L836,204 L790,218 L752,194 L722,216 L694,184 L654,172 L610,160 L590,118 Z",
-  // Japan
-  "M876,114 L898,104 L904,132 L884,146 Z",
-  // Taiwan
-  "M836,162 L842,162 L840,174 L835,172 Z",
-  // SE Asia islands
-  "M790,230 L826,236 L846,254 L810,254 Z M848,214 L870,222 L866,242 L846,236 Z",
-  // Australia
-  "M818,286 L884,280 L924,312 L914,356 L868,366 L822,342 Z",
-  // New Zealand
-  "M946,346 L962,338 L958,366 L944,368 Z",
-]
+type SectorKey = "global" | "asia" | "europe" | "americas"
+
+const SECTORS: Record<SectorKey, { label: string; vb: [number, number, number, number] }> = {
+  global: { label: "GLOBAL", vb: [12, 8, 976, 434] },
+  asia: { label: "ASIA", vb: [605, 108, 345, 255] },
+  europe: { label: "EUROPE", vb: [444, 34, 215, 165] },
+  americas: { label: "AMERICAS", vb: [95, 38, 325, 285] },
+}
+
+const LAT_GRATICULES = [60, 30, 0, -30]
+const LON_GRATICULES = [-120, -60, 0, 60, 120]
 
 export function RadarMap({
   nodes,
@@ -48,8 +32,14 @@ export function RadarMap({
   txRate: number
   onOpen: (id: number) => void
 }) {
-  const beacons = useMemo(() => layoutBeacons(nodes), [nodes])
+  const [sector, setSector] = useState<SectorKey>("global")
   const [hovered, setHovered] = useState<PlacedBeacon<Node> | null>(null)
+
+  const vb = SECTORS[sector].vb
+  // Scale markers & labels proportionally when zoomed into a regional sector
+  const s = vb[2] / SECTORS.global.vb[2]
+
+  const beacons = useMemo(() => layoutBeacons(nodes, s), [nodes, s])
   const hubCoord = HUB_ANCHORS[hubCountry] ?? null
   const hubXY = hubCoord ? project(hubCoord[0], hubCoord[1]) : null
   const unmappedCount = nodes.length - beacons.length
@@ -57,8 +47,19 @@ export function RadarMap({
   const onlineCount = nodes.filter((n) => n.online && n.metrics).length
   const downCount = nodes.filter((n) => !n.online && deployed(n)).length
 
-  // Prevent permanent radar callout boxes from overlapping when 20+ nodes are active;
-  // hovered beacon always wins, followed by offline alerts, then online beacons.
+  // Precompute real spherical great-circle flight paths from hub anchor to active nodes
+  const arcs = useMemo(() => {
+    if (!hubCoord) return []
+    return beacons
+      .filter((b) => b.node.online && Math.hypot(b.geo.lon - hubCoord[0], b.geo.lat - hubCoord[1]) > 8)
+      .slice(0, 18)
+      .map((b) => ({
+        id: b.node.id,
+        paths: greatCirclePaths(hubCoord[0], hubCoord[1], b.geo.lon, b.geo.lat, 26),
+      }))
+  }, [beacons, hubCoord])
+
+  // Prevent permanent radar callout boxes from overlapping; hovered wins, then offline alerts, then online nodes.
   const taggedIds = useMemo(() => {
     const shown = new Set<number>()
     const boxes: [number, number, number, number][] = []
@@ -67,14 +68,17 @@ export function RadarMap({
         hovered?.node.id === x.node.id ? 3 : !x.node.online && deployed(x.node) ? 2 : 1
       return score(b) - score(a)
     })
+    const maxUnzoomed = sector === "global" ? 16 : 36
     for (const b of priority) {
       const isHover = hovered?.node.id === b.node.id
       const isAlert = !b.node.online && deployed(b.node)
-      if (beacons.length > 16 && !isHover && !isAlert) continue
+      if (beacons.length > maxUnzoomed && !isHover && !isAlert) continue
+      const bw = 54 * s
+      const bh = 16 * s
       const x1 = b.px + b.dx
       const y1 = b.py + b.dy
-      const x2 = x1 + 54
-      const y2 = y1 + 16
+      const x2 = x1 + bw
+      const y2 = y1 + bh
       const collides = !isHover && boxes.some(([bx1, by1, bx2, by2]) => x1 < bx2 && x2 > bx1 && y1 < by2 && y2 > by1)
       if (!collides) {
         shown.add(b.node.id)
@@ -82,91 +86,229 @@ export function RadarMap({
       }
     }
     return shown
-  }, [beacons, hovered])
+  }, [beacons, hovered, s, sector])
 
   return (
     <div className="relative flex h-full flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 sm:p-4">
-      {/* Scope Header */}
+      {/* Scope Header + Regional Sector Zoom Switcher */}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="font-mono-tech flex items-center gap-2 text-[11px] font-semibold tracking-wider text-[var(--cyan)]">
-          <Radio className="size-3.5" />
+          <Radio className="size-3.5 shrink-0" />
           <span>GLOBAL BEACON RADAR</span>
-          <span className="hidden text-[var(--muted)] font-normal sm:inline">· 点击航点查看遥测详情</span>
+          <span className="hidden font-normal text-[var(--muted)] xl:inline">· NATURAL EARTH 50M</span>
         </div>
-        <div className="font-mono-tech tnum flex items-center gap-3 text-[11px] text-[var(--muted)]">
-          <span>
-            <span className="text-[var(--green)]">▼</span> {rate(rxRate)}
-          </span>
-          <span>
-            <span className="text-[var(--cyan)]">▲</span> {rate(txRate)}
-          </span>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center rounded-md border border-[var(--line)] bg-[var(--surface-2)] p-0.5">
+            {(Object.keys(SECTORS) as SectorKey[]).map((key) => {
+              const active = sector === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSector(key)}
+                  className={`font-mono-tech cursor-pointer rounded px-1.5 py-0.5 text-[10px] transition-colors ${
+                    active ? "bg-[var(--cyan)]/20 font-semibold text-[var(--cyan)]" : "text-[var(--muted)] hover:text-[var(--fg)]"
+                  }`}
+                >
+                  {SECTORS[key].label}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="font-mono-tech tnum hidden items-center gap-2.5 text-[11px] text-[var(--muted)] sm:flex">
+            <span>
+              <span className="text-[var(--green)]">▼</span> {rate(rxRate)}
+            </span>
+            <span>
+              <span className="text-[var(--cyan)]">▲</span> {rate(txRate)}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* SVG Radar Scope */}
+      {/* HD Natural Earth 50m SVG Radar Scope */}
       <div className="relative flex flex-1 flex-col overflow-hidden rounded-lg border border-[var(--line)]/70 bg-[var(--surface-2)]">
-        <svg viewBox="38 10 936 382" className="block min-h-[210px] w-full flex-1 select-none sm:min-h-[260px]" role="img" aria-label="全球节点雷达分布图">
+        <svg
+          viewBox={`${vb[0]} ${vb[1]} ${vb[2]} ${vb[3]}`}
+          preserveAspectRatio="xMidYMid meet"
+          shapeRendering="geometricPrecision"
+          className="block min-h-[220px] w-full flex-1 select-none sm:min-h-[270px]"
+          role="img"
+          aria-label="高清全球节点雷达分布图"
+        >
           <defs>
-            <linearGradient id="airspace-scan" x1="0" x2="1" y1="0" y2="0">
+            <linearGradient id="airspace-scan-hd" x1="0" x2="1" y1="0" y2="0">
               <stop offset="0%" stopColor="var(--cyan)" stopOpacity="0" />
-              <stop offset="85%" stopColor="var(--cyan)" stopOpacity="0.09" />
-              <stop offset="100%" stopColor="var(--cyan)" stopOpacity="0.32" />
+              <stop offset="86%" stopColor="var(--cyan)" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="var(--cyan)" stopOpacity="0.28" />
             </linearGradient>
+            <radialGradient id="airspace-vignette" cx="50%" cy="50%" r="65%">
+              <stop offset="65%" stopColor="var(--cyan)" stopOpacity="0" />
+              <stop offset="100%" stopColor="#020617" stopOpacity="0.22" />
+            </radialGradient>
+            <filter id="coast-glow" x="-5%" y="-5%" width="110%" height="110%">
+              <feDropShadow dx="0" dy="0" stdDeviation="1.4" floodColor="#38bdf8" floodOpacity="0.2" />
+            </filter>
           </defs>
 
-          {/* Latitude / Longitude Graticules */}
-          {[80, 160, 240, 320].map((y) => (
-            <line key={y} x1="0" y1={y} x2="1000" y2={y} stroke="var(--cyan)" strokeOpacity="0.1" strokeDasharray="4 5" />
-          ))}
-          {[166, 333, 500, 666, 833].map((x) => (
-            <line key={x} x1={x} y1="0" x2={x} y2="400" stroke="var(--cyan)" strokeOpacity="0.1" strokeDasharray="4 5" />
-          ))}
-
-          {/* Equator subtle marker */}
-          <text x="8" y="226" fill="var(--muted)" fillOpacity="0.5" fontSize="9" className="font-mono-tech">
-            0° EQ
-          </text>
-
-          {/* Subtle drifting radar sweep band */}
-          <rect x="0" y="0" width="90" height="400" fill="url(#airspace-scan)" className="radar-scan-line pointer-events-none" />
-
-          {/* World Landmass Silhouettes */}
-          {WORLD_PATHS.map((d, i) => (
-            <path key={i} d={d} fill="var(--land-fill)" stroke="var(--land-stroke)" strokeWidth="1" />
-          ))}
-
-          {/* Route Arcs from Hub Anchor to Online Overseas Beacons */}
-          {hubXY &&
-            beacons
-              .filter((b) => b.node.online && Math.hypot(b.px - hubXY[0], b.py - hubXY[1]) > 30)
-              .slice(0, 16)
-              .map((b) => {
-                const mx = (hubXY[0] + b.px) / 2
-                const dist = Math.hypot(b.px - hubXY[0], b.py - hubXY[1])
-                const my = Math.min(hubXY[1], b.py) - Math.min(64, dist * 0.16)
-                const isHover = hovered?.node.id === b.node.id
-                return (
-                  <path
-                    key={`arc-${b.node.id}`}
-                    d={`M${hubXY[0]},${hubXY[1]} Q${mx},${my} ${b.px},${b.py}`}
-                    fill="none"
+          {/* Precision Latitude / Longitude Graticule */}
+          <g className="pointer-events-none">
+            {LAT_GRATICULES.map((lat) => {
+              const [, y] = project(0, lat)
+              return (
+                <g key={`lat-${lat}`}>
+                  <line
+                    x1="0"
+                    y1={y}
+                    x2={MAP_WIDTH}
+                    y2={y}
                     stroke="var(--cyan)"
-                    strokeOpacity={isHover ? 0.7 : 0.2}
-                    strokeWidth={isHover ? 1.6 : 1}
-                    strokeDasharray="3 4"
+                    strokeOpacity={lat === 0 ? 0.16 : 0.08}
+                    strokeDasharray={lat === 0 ? "6 4" : "2 5"}
+                    strokeWidth="0.8"
+                    vectorEffect="non-scaling-stroke"
                   />
-                )
-              })}
+                  <text
+                    x={vb[0] + 6 * s}
+                    y={y - 3 * s}
+                    fill="var(--muted)"
+                    fillOpacity="0.55"
+                    fontSize={8.5 * s}
+                    className="font-mono-tech"
+                  >
+                    {lat === 0 ? "0° EQ" : lat > 0 ? `${lat}°N` : `${-lat}°S`}
+                  </text>
+                </g>
+              )
+            })}
+            {LON_GRATICULES.map((lon) => {
+              const [x] = project(lon, 0)
+              return (
+                <g key={`lon-${lon}`}>
+                  <line
+                    x1={x}
+                    y1="0"
+                    x2={x}
+                    y2={MAP_HEIGHT}
+                    stroke="var(--cyan)"
+                    strokeOpacity="0.08"
+                    strokeDasharray="2 5"
+                    strokeWidth="0.8"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <text
+                    x={x + 3 * s}
+                    y={vb[1] + vb[3] - 5 * s}
+                    fill="var(--muted)"
+                    fillOpacity="0.5"
+                    fontSize={8 * s}
+                    className="font-mono-tech"
+                  >
+                    {lon === 0 ? "0°" : lon > 0 ? `${lon}°E` : `${-lon}°W`}
+                  </text>
+                </g>
+              )
+            })}
+          </g>
 
-          {/* Hub Anchor Crosshair */}
+          {/* Subtle Drifting Radar Sweep */}
+          <rect
+            x="0"
+            y="0"
+            width={95 * s}
+            height={MAP_HEIGHT}
+            fill="url(#airspace-scan-hd)"
+            className="radar-scan-line pointer-events-none"
+          />
+
+          {/* High-Definition Natural Earth 50m Landmass & Coastlines */}
+          <path
+            d={WORLD_LAND_PATH}
+            fill="var(--land-fill)"
+            fillRule="evenodd"
+            stroke="var(--land-stroke)"
+            strokeWidth="0.85"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+            filter="url(#coast-glow)"
+          />
+
+          {/* High-Definition Natural Earth 50m Country Borders */}
+          <path
+            d={WORLD_BORDERS_PATH}
+            fill="none"
+            stroke="var(--cyan)"
+            strokeOpacity="0.16"
+            strokeWidth="0.55"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+
+          {/* Radar Range Rings Around Configured Hub Anchor */}
           {hubXY && (
-            <g opacity="0.6" className="pointer-events-none">
-              <circle cx={hubXY[0]} cy={hubXY[1]} r="6" fill="none" stroke="var(--cyan)" strokeWidth="1" strokeDasharray="2 2" />
-              <circle cx={hubXY[0]} cy={hubXY[1]} r="1.8" fill="var(--cyan)" />
+            <g className="pointer-events-none" opacity="0.55">
+              {[42, 95, 160].map((r) => (
+                <circle
+                  key={r}
+                  cx={hubXY[0]}
+                  cy={hubXY[1]}
+                  r={r}
+                  fill="none"
+                  stroke="var(--cyan)"
+                  strokeOpacity="0.14"
+                  strokeWidth="0.8"
+                  strokeDasharray="3 5"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+              <circle
+                cx={hubXY[0]}
+                cy={hubXY[1]}
+                r={5.5 * s}
+                fill="none"
+                stroke="var(--cyan)"
+                strokeWidth="1"
+                strokeDasharray="2 2"
+                vectorEffect="non-scaling-stroke"
+              />
+              <circle cx={hubXY[0]} cy={hubXY[1]} r={1.8 * s} fill="var(--cyan)" />
             </g>
           )}
 
-          {/* Live Node Beacons */}
+          {/* True Spherical Great-Circle Flight Arcs */}
+          {arcs.map((arc) => {
+            const isHover = hovered?.node.id === arc.id
+            return (
+              <g key={`arc-${arc.id}`} className="pointer-events-none">
+                {arc.paths.map((d, idx) => (
+                  <path
+                    key={idx}
+                    d={d}
+                    fill="none"
+                    stroke="var(--cyan)"
+                    strokeOpacity={isHover ? 0.85 : 0.24}
+                    strokeWidth={isHover ? 1.6 : 0.9}
+                    strokeDasharray={isHover ? undefined : "3 4"}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ))}
+              </g>
+            )
+          })}
+
+          {/* Subtle Scope Vignette */}
+          <rect
+            x={vb[0]}
+            y={vb[1]}
+            width={vb[2]}
+            height={vb[3]}
+            fill="url(#airspace-vignette)"
+            className="pointer-events-none"
+          />
+
+          {/* Live Interactive Node Beacons */}
           {beacons.map((b) => {
             const { node, geo, px, py, dx, dy } = b
             const down = !node.online && deployed(node)
@@ -185,26 +327,50 @@ export function RadarMap({
                 onMouseLeave={() => setHovered((cur) => (cur?.node.id === node.id ? null : cur))}
               >
                 <title>{`${node.name} (${geo.code})`}</title>
-                <circle cx={px} cy={py} r="11" fill="transparent" />
+                <circle cx={px} cy={py} r={10 * s} fill="transparent" />
                 {(node.online || down) && (
-                  <circle cx={px} cy={py} r={isHover ? 7 : 5} fill="none" stroke={col} strokeWidth="1.2" className="beacon-ring" />
+                  <circle
+                    cx={px}
+                    cy={py}
+                    r={(isHover ? 6.5 : 4.6) * s}
+                    fill="none"
+                    stroke={col}
+                    strokeWidth="1.2"
+                    vectorEffect="non-scaling-stroke"
+                    className="beacon-ring"
+                  />
                 )}
-                <circle cx={px} cy={py} r={isHover ? 4.8 : 3.6} fill={col} stroke="var(--surface-solid)" strokeWidth="1.3" />
+                <circle
+                  cx={px}
+                  cy={py}
+                  r={(isHover ? 4.4 : 3.2) * s}
+                  fill={col}
+                  stroke="var(--surface-solid)"
+                  strokeWidth="1.2"
+                  vectorEffect="non-scaling-stroke"
+                />
                 {showTag && (
-                  <g className="pointer-events-none" opacity={isHover ? 1 : 0.9}>
+                  <g className="pointer-events-none" opacity={isHover ? 1 : 0.92}>
                     <rect
                       x={px + dx}
                       y={py + dy}
-                      width="52"
-                      height="15"
-                      rx="3"
+                      width={52 * s}
+                      height={15 * s}
+                      rx={3 * s}
                       fill="var(--surface-solid)"
                       fillOpacity="0.92"
                       stroke={col}
-                      strokeOpacity={isHover ? 0.95 : 0.45}
+                      strokeOpacity={isHover ? 0.95 : 0.5}
                       strokeWidth={isHover ? 1.2 : 0.8}
+                      vectorEffect="non-scaling-stroke"
                     />
-                    <text x={px + dx + 4} y={py + dy + 10.8} fill="var(--fg)" fontSize="9.2" className="font-mono-tech tnum">
+                    <text
+                      x={px + dx + 4 * s}
+                      y={py + dy + 10.6 * s}
+                      fill="var(--fg)"
+                      fontSize={9 * s}
+                      className="font-mono-tech tnum"
+                    >
                       {geo.code} {cpuText}
                     </text>
                   </g>
@@ -216,7 +382,7 @@ export function RadarMap({
 
         {/* Floating Avionics HUD Tooltip on Beacon Hover */}
         {hovered && (
-          <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 max-w-[270px] rounded-lg border border-[var(--line-hi)] bg-[var(--surface-solid)]/95 px-3 py-2 text-xs shadow-lg backdrop-blur">
+          <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 max-w-[280px] rounded-lg border border-[var(--line-hi)] bg-[var(--surface-solid)]/95 px-3 py-2 text-xs shadow-lg backdrop-blur">
             <div className="flex items-center gap-1.5">
               <span className="font-mono-tech font-bold text-[var(--cyan)]">{hovered.geo.code}</span>
               <CountryFlag code={hovered.node.country} />
@@ -240,7 +406,7 @@ export function RadarMap({
         )}
       </div>
 
-      {/* Bottom Legend Bar */}
+      {/* Bottom Telemetry Legend */}
       <div className="font-mono-tech tnum mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--muted)]">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
@@ -256,7 +422,7 @@ export function RadarMap({
           <span>航点 {beacons.length}</span>
           {unmappedCount > 0 && <span>· 内网/未定位 {unmappedCount}</span>}
         </div>
-        <span className="opacity-75">EQUIRECTANGULAR PROJECTION</span>
+        <span className="opacity-75">WGS84 · GREAT-CIRCLE ARCS</span>
       </div>
     </div>
   )

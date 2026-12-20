@@ -1,8 +1,9 @@
+import { MAP_HEIGHT, MAP_LAT_MAX, MAP_LAT_MIN, MAP_WIDTH } from "./worldMapData.ts"
+
 /**
  * City-aware and ISO-country geographic resolver for the Airspace radar map.
  * Matches city keywords in the node name (CN & EN) first so multiple VPS nodes
- * in the same country (e.g. LA / San Jose / Dallas / New York) fan out to their
- * real coordinates with authentic 3-letter IATA/avionics callsigns.
+ * in the same country fan out to their real coordinates with 3-letter callsigns.
  */
 
 export type GeoFix = {
@@ -174,11 +175,58 @@ export function resolveGeo(node: { name: string; country: string }): GeoFix {
   return { lon: 0, lat: 0, code: "LAN", mapped: false }
 }
 
-/** Equirectangular projection into a 1000 x 400 SVG radar viewport. */
+/** Matches Natural Earth 50m projection in `worldMapData.ts` (1000 x 450, tuned to 34°N). */
 export function project(lon: number, lat: number): [number, number] {
-  const x = ((lon + 180) / 360) * 1000
-  const y = ((76 - lat) / 132) * 400
+  const clampedLat = Math.max(MAP_LAT_MIN, Math.min(MAP_LAT_MAX, lat))
+  const x = ((lon + 180) / 360) * MAP_WIDTH
+  const y = ((MAP_LAT_MAX - clampedLat) / (MAP_LAT_MAX - MAP_LAT_MIN)) * MAP_HEIGHT
   return [Math.round(x * 10) / 10, Math.round(y * 10) / 10]
+}
+
+const DEG = Math.PI / 180
+
+/**
+ * Computes real spherical great-circle SVG path segments between two lon/lat
+ * points, splitting cleanly across the ±180° Pacific antimeridian so trans-Pacific
+ * flight routes wrap smoothly off-edge instead of drawing a line across the map.
+ */
+export function greatCirclePaths(lon1: number, lat1: number, lon2: number, lat2: number, steps = 28): string[] {
+  const toVec = (lon: number, lat: number): [number, number, number] => {
+    const p = lat * DEG
+    const l = lon * DEG
+    const cp = Math.cos(p)
+    return [cp * Math.cos(l), cp * Math.sin(l), Math.sin(p)]
+  }
+  const a = toVec(lon1, lat1)
+  const b = toVec(lon2, lat2)
+  const dot = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))
+  const omega = Math.acos(dot)
+  if (omega < 0.04) return []
+
+  const sinO = Math.sin(omega)
+  const segments: [number, number][][] = []
+  let cur: [number, number][] = []
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const wa = Math.sin((1 - t) * omega) / sinO
+    const wb = Math.sin(t * omega) / sinO
+    const x = wa * a[0] + wb * b[0]
+    const y = wa * a[1] + wb * b[1]
+    const z = wa * a[2] + wb * b[2]
+    const lat = Math.asin(Math.max(-1, Math.min(1, z))) / DEG
+    const lon = Math.atan2(y, x) / DEG
+    const pt = project(lon, lat)
+    if (cur.length && Math.abs(pt[0] - cur[cur.length - 1][0]) > MAP_WIDTH * 0.45) {
+      if (cur.length >= 2) segments.push(cur)
+      cur = [pt]
+    } else {
+      cur.push(pt)
+    }
+  }
+  if (cur.length >= 2) segments.push(cur)
+
+  return segments.map((pts) => `M${pts[0][0]},${pts[0][1]}` + pts.slice(1).map((p) => `L${p[0]},${p[1]}`).join(""))
 }
 
 export type PlacedBeacon<T> = {
@@ -186,20 +234,16 @@ export type PlacedBeacon<T> = {
   geo: GeoFix
   x: number
   y: number
-  /** Slightly nudged dot coordinate if multiple nodes share the exact same city. */
   px: number
   py: number
-  /** Label box offset from (px, py) to keep radar tags legible. */
   dx: number
   dy: number
 }
 
-/**
- * Places beacons on the 1000x400 radar canvas, gently fanning out stacked nodes
- * sharing identical coordinates (e.g. multiple HK or US-LA machines) in a small
- * deterministic spiral so every node remains individually clickable.
- */
-export function layoutBeacons<T extends { id: number; name: string; country: string }>(nodes: T[]): PlacedBeacon<T>[] {
+export function layoutBeacons<T extends { id: number; name: string; country: string }>(
+  nodes: T[],
+  spreadScale = 1,
+): PlacedBeacon<T>[] {
   const raw = nodes
     .map((node) => {
       const geo = resolveGeo(node)
@@ -208,11 +252,11 @@ export function layoutBeacons<T extends { id: number; name: string; country: str
     })
     .filter((b) => b.geo.mapped)
 
-  // Group nodes within 4px of each other and fan out dots slightly
   const placed: PlacedBeacon<T>[] = []
   const clusters: { cx: number; cy: number; items: typeof raw }[] = []
+  const clusterRadius = 5 * spreadScale
   for (const item of raw) {
-    const found = clusters.find((c) => Math.hypot(c.cx - item.x, c.cy - item.y) < 6)
+    const found = clusters.find((c) => Math.hypot(c.cx - item.x, c.cy - item.y) < clusterRadius)
     if (found) found.items.push(item)
     else clusters.push({ cx: item.x, cy: item.y, items: [item] })
   }
@@ -224,14 +268,13 @@ export function layoutBeacons<T extends { id: number; name: string; country: str
       let py = item.y
       if (count > 1) {
         const angle = (idx / count) * Math.PI * 2 - Math.PI / 4
-        const radius = count === 2 ? 7.5 : 10
-        px = Math.max(24, Math.min(976, item.x + Math.cos(angle) * radius))
-        py = Math.max(18, Math.min(382, item.y + Math.sin(angle) * radius))
+        const radius = (count === 2 ? 5.5 : 7.5) * spreadScale
+        px = Math.max(18, Math.min(MAP_WIDTH - 18, item.x + Math.cos(angle) * radius))
+        py = Math.max(14, Math.min(MAP_HEIGHT - 14, item.y + Math.sin(angle) * radius))
       }
-      // Choose non-overlapping label side based on quadrant
-      const rightEdge = px > 900
-      const dx = rightEdge ? -56 : 8
-      const dy = -8
+      const rightEdge = px > MAP_WIDTH - 85
+      const dx = (rightEdge ? -56 : 7) * spreadScale
+      const dy = -8 * spreadScale
       placed.push({ ...item, px: Math.round(px * 10) / 10, py: Math.round(py * 10) / 10, dx, dy })
     })
   }
